@@ -113,6 +113,7 @@ docker run -p 8501:8501 -e GEMINI_API_KEY=your_key_here excel-interviewer
 
 ### 🤖 Advanced AI Evaluation
 - **Google Gemini Integration**: Leverages state-of-the-art LLM for nuanced answer assessment
+- **Intelligent Fallback**: Automatically switches to rule-based evaluation when AI is unavailable
 - **Context-Aware Scoring**: Understands partial answers and alternative approaches
 - **Multi-Language Support**: Evaluates answers in different languages and formats
 - **Confidence Scoring**: Provides reliability metrics for each evaluation

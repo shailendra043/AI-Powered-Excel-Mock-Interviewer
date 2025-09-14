@@ -7,7 +7,10 @@ import google.generativeai as genai
 
 class AIAnswerReviewer:
     def __init__(self, api_key: str = None):
-        api_key = st.secrets["GEMINI_API_KEY"]
+        if api_key is None:
+            api_key = st.secrets.get("GEMINI_API_KEY")
+        if api_key is None:
+            raise ValueError("GEMINI_API_KEY is required. Please set it in Streamlit secrets or pass it as a parameter.")
         genai.configure(api_key=api_key)
         self.model = genai.GenerativeModel('gemini-1.5-flash')
         
@@ -193,13 +196,23 @@ class AIAnswerReviewer:
 # Enhanced Evaluator that combines AI and rule-based approaches
 class HybridEvaluator:
     def __init__(self, api_key: str = None):
-        self.ai_reviewer = AIAnswerReviewer(api_key)
+        try:
+            self.ai_reviewer = AIAnswerReviewer(api_key)
+            self.has_ai = True
+        except (ValueError, Exception) as e:
+            print(f"Warning: AI evaluation unavailable ({e}). Using rule-based evaluation only.")
+            self.ai_reviewer = None
+            self.has_ai = False
         
     def evaluate_comprehensive(self, question: Dict, response: str) -> Dict[str, Any]:
         """Comprehensive evaluation using AI + rule-based backup"""
         
-        # Get AI evaluation
-        ai_eval = self.ai_reviewer.review_answer(question, response)
+        # Get AI evaluation if available, otherwise use fallback
+        if self.has_ai and self.ai_reviewer:
+            ai_eval = self.ai_reviewer.review_answer(question, response)
+        else:
+            # Use rule-based evaluation when AI is not available
+            ai_eval = self._rule_based_evaluation(question, response)
         
         # Add additional metrics
         word_count = len(response.split())
@@ -218,6 +231,57 @@ class HybridEvaluator:
         }
         
         return enhanced_eval
+    
+    def _rule_based_evaluation(self, question: Dict, response: str) -> Dict[str, Any]:
+        """Rule-based evaluation when AI is not available"""
+        score = 40  # base score
+        
+        # Length analysis
+        words = len(response.split())
+        if words > 30:
+            score += 25
+        elif words > 15:
+            score += 15
+        elif words > 5:
+            score += 10
+        
+        # Keyword matching
+        keywords = question.get('keywords', [])
+        found_keywords = 0
+        response_lower = response.lower()
+        
+        for keyword in keywords:
+            if keyword.lower() in response_lower:
+                found_keywords += 1
+                score += 8
+        
+        # Excel function detection
+        excel_functions = ['SUM', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH', 'IF', 'SUMIF', 'COUNTIF', 'PIVOT']
+        found_functions = [func for func in excel_functions if func.lower() in response_lower]
+        if found_functions:
+            score += min(len(found_functions) * 5, 15)
+        
+        # Ensure score is within bounds
+        score = min(score, 100)
+        
+        return {
+            'score': score,
+            'technical_accuracy': score,
+            'depth': max(score - 10, 0),
+            'practical_application': max(score - 5, 0),
+            'strengths': [
+                'Response provided',
+                f'Found {found_keywords} relevant keywords' if found_keywords > 0 else '',
+                f'Mentioned Excel functions: {", ".join(found_functions[:3])}' if found_functions else ''
+            ],
+            'improvements': [
+                'Add more specific details' if words < 20 else '',
+                'Include more Excel-specific terminology' if found_keywords < 2 else '',
+                'Provide practical examples'
+            ],
+            'overall_feedback': f'Rule-based evaluation - Score: {score}/100 (AI evaluation unavailable)',
+            'evaluation_source': 'Rule_Based_Only'
+        }
     
     def _get_timestamp(self) -> str:
         """Get current timestamp"""

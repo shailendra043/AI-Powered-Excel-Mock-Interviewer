@@ -65,7 +65,13 @@ def load_questions():
 # Initialize evaluator
 @st.cache_resource
 def get_evaluator():
-    return HybridEvaluator(api_key=st.secrets.get("GEMINI_API_KEY"))
+    try:
+        api_key = st.secrets.get("GEMINI_API_KEY")
+        evaluator = HybridEvaluator(api_key=api_key)
+        return evaluator
+    except Exception as e:
+        st.warning(f"⚠️ AI evaluation unavailable. Using rule-based evaluation only. ({str(e)})")
+        return HybridEvaluator(api_key=None)
 
 def main():
     st.title("🤖 AI Excel Mock Interviewer")
